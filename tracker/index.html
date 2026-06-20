@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WatchB20 Tracker</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0d0f14; color: #e2e0d8; font-family: -apple-system, sans-serif;
+         display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px; }
+  .card { background: #161820; border: 1px solid rgba(255,255,255,0.08);
+          border-radius: 16px; padding: 32px; max-width: 480px; width: 100%; }
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 28px; }
+  .stat { background: #0d0f14; border: 1px solid rgba(255,255,255,0.06);
+          border-radius: 10px; padding: 16px 20px; margin-bottom: 12px; }
+  .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+                color: #555; margin-bottom: 6px; }
+  .stat-value { font-size: 24px; font-weight: 700; font-family: monospace; color: #3b82f6; }
+  .stat-unit { font-size: 13px; color: #666; margin-left: 6px; }
+  .input-row { display: flex; gap: 8px; margin: 20px 0; }
+  input { flex: 1; background: #0d0f14; border: 1px solid rgba(255,255,255,0.1);
+          color: #e2e0d8; padding: 10px 14px; border-radius: 8px;
+          font-size: 13px; font-family: monospace; }
+  input:focus { outline: none; border-color: #3b82f6; }
+  button { background: #3b82f6; color: #fff; border: none;
+           padding: 10px 18px; border-radius: 8px; font-size: 13px;
+           font-weight: 600; cursor: pointer; white-space: nowrap; }
+  button:hover { background: #2563eb; }
+  .addr-bal { font-size: 18px; font-weight: 700; font-family: monospace; color: #22c55e; }
+  .error { color: #ef4444; font-size: 13px; margin-top: 8px; }
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px;
+           background: rgba(59,130,246,0.15); color: #3b82f6;
+           border: 1px solid rgba(59,130,246,0.2); border-radius: 4px;
+           letter-spacing: 0.06em; margin-bottom: 14px; }
+  .progress-track { background: rgba(255,255,255,0.06); border-radius: 6px;
+                    height: 8px; margin-top: 8px; overflow: hidden; }
+  .progress-bar { height: 100%; background: #3b82f6; border-radius: 6px;
+                  transition: width 0.5s ease; }
+  .refresh { float: right; font-size: 12px; color: #444; cursor: pointer;
+             background: none; border: none; color: #555; padding: 0; }
+  .refresh:hover { color: #888; }
+</style>
+</head>
+<body>
+<div class="card">
+  <span class="badge">BASE SEPOLIA</span>
+  <h1>WatchB20 Tracker</h1>
+  <p class="sub">Live stats token WCB di Base Sepolia</p>
+
+  <div class="stat">
+    <div class="stat-label">Total Supply <button class="refresh" onclick="loadStats()">↻ refresh</button></div>
+    <div><span class="stat-value" id="supply">—</span><span class="stat-unit">WCB</span></div>
+    <div class="progress-track"><div class="progress-bar" id="supply-bar" style="width:0%"></div></div>
+  </div>
+
+  <div class="stat">
+    <div class="stat-label">Supply Cap</div>
+    <div><span class="stat-value" id="cap">—</span><span class="stat-unit">WCB</span></div>
+  </div>
+
+  <div class="stat">
+    <div class="stat-label">Token Name / Symbol</div>
+    <div class="stat-value" id="meta" style="font-size:18px">—</div>
+  </div>
+
+  <div class="input-row">
+    <input id="addr-input" placeholder="0x... (cek balance address)" />
+    <button onclick="checkBalance()">Cek</button>
+  </div>
+  <div id="bal-result"></div>
+</div>
+
+<script type="module">
+  import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.min.js";
+
+  // GANTI TOKEN_ADDRESS dengan address yang lo deploy!
+  const TOKEN_ADDRESS = "0xb20000000000000000000003DDC518895D1b333E";
+  const RPC = "https://sepolia.base.org";
+
+  const ABI = [
+    "function totalSupply() view returns (uint256)",
+    "function supplyCap() view returns (uint128)",
+    "function name() view returns (string)",
+    "function symbol() view returns (string)",
+    "function balanceOf(address) view returns (uint256)"
+  ];
+
+  const provider = new ethers.JsonRpcProvider(RPC);
+  const token = new ethers.Contract(TOKEN_ADDRESS, ABI, provider);
+
+  window.loadStats = async () => {
+    try {
+      const [supply, cap, name, symbol] = await Promise.all([
+        token.totalSupply(),
+        token.supplyCap(),
+        token.name(),
+        token.symbol()
+      ]);
+      const s = Number(ethers.formatEther(supply));
+      const c = Number(ethers.formatEther(cap));
+      document.getElementById("supply").textContent = s.toLocaleString();
+      document.getElementById("cap").textContent = c.toLocaleString();
+      document.getElementById("meta").textContent = `${name} (${symbol})`;
+      document.getElementById("supply-bar").style.width = Math.min((s/c)*100, 100) + "%";
+    } catch(e) {
+      console.error(e);
+    }
+  };
+
+  window.checkBalance = async () => {
+    const addr = document.getElementById("addr-input").value.trim();
+    const el = document.getElementById("bal-result");
+    if (!ethers.isAddress(addr)) {
+      el.innerHTML = `<div class="error">Address tidak valid</div>`;
+      return;
+    }
+    try {
+      const bal = await token.balanceOf(addr);
+      const formatted = Number(ethers.formatEther(bal)).toLocaleString();
+      el.innerHTML = `<div class="stat" style="margin-top:0">
+        <div class="stat-label">Balance</div>
+        <div class="addr-bal">${formatted} <span style="font-size:14px;color:#666">WCB</span></div>
+      </div>`;
+    } catch(e) {
+      el.innerHTML = `<div class="error">Error: ${e.message}</div>`;
+    }
+  };
+
+  loadStats();
+</script>
+</body>
+</html>
